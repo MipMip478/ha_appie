@@ -93,6 +93,12 @@
       },
       "next_free_slot": {
         "name": "First free delivery slot"
+      },
+      "bonus_box": {
+        "name": "Bonus Box"
+      },
+      "shopping_list": {
+        "name": "Shopping list"
       }
     },
     "event": {

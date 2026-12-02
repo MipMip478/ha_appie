@@ -93,6 +93,12 @@
       },
       "next_free_slot": {
         "name": "Eerste vrije bezorgmoment"
+      },
+      "bonus_box": {
+        "name": "Bonus Box"
+      },
+      "shopping_list": {
+        "name": "Boodschappenlijst"
       }
     },
     "event": {

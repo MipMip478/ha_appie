@@ -49,6 +49,8 @@ async def async_setup_entry(
             AhSpentMonthSensor(x),
             AhBonusSensor(x, "bonus_personal"),
             AhBonusSensor(x, "bonus_previous"),
+            AhBonusBoxSensor(x),
+            AhShoppingListSensor(x),
         ]
     )
     rt = entry.runtime_data
@@ -255,9 +257,12 @@ class AhBonusSensor(AhEntity, SensorEntity):
         return d.bonus_personal if self._key == "bonus_personal" else d.bonus_previous
 
     def _offers(self):
-        """Personal bonus from bonuspage/v1/personal (prices, activation) when AH gives it."""
+        """Personal bonus from bonuspage/v1/personal (prices, activation) when AH gives it,
+        otherwise the full offers of the v3 section itself."""
         d = self.coordinator.data
-        return d.personal_offers if self._key == "bonus_personal" and d.personal_offers else None
+        if self._key == "bonus_personal" and d.personal_offers:
+            return d.personal_offers
+        return d.bonus_offers.get("PERSONAL" if self._key == "bonus_personal" else "PREVIOUSLY_BOUGHT")
 
     @property
     def native_value(self) -> int:
@@ -275,12 +280,80 @@ class AhBonusSensor(AhEntity, SensorEntity):
             "period_end": d.bonus_end.isoformat() if d.bonus_end else None,
         }
         if offers is not None:
-            attrs["details"] = [
-                {"title": o.title, "discount": o.discount, "category": o.category, "activated": o.activated,
-                 "price": o.price, "was": o.was, "product_id": o.product_id, "image": o.image}
-                for o in offers][:100]
+            attrs["details"] = [o.as_dict() for o in offers][:100]
             attrs["activated"] = sum(1 for o in offers if o.activated)
+        attrs["bonus_types"] = d.bonus_types
         return attrs
+
+
+class AhBonusBoxSensor(AhEntity, SensorEntity):
+    """Mijn Bonus Box: offers you activate yourself. From a Bonus Box section when AH lists one,
+    otherwise the activatable offers of the personal bonus (v1)."""
+
+    _attr_icon = "mdi:gift-outline"
+    _attr_native_unit_of_measurement = "aanbiedingen"
+    _unrecorded_attributes = frozenset({"details"})
+
+    def __init__(self, extra: AhExtraCoordinator) -> None:
+        super().__init__(extra, "bonus_box")
+
+    def _offers(self) -> tuple[list, str]:
+        d = self.coordinator.data
+        box = [o for k, v in d.bonus_offers.items() if "BOX" in k.upper() for o in v]
+        if box:
+            return box, "section"
+        return [o for o in d.personal_offers or [] if o.activated is not None], "personal"
+
+    @property
+    def native_value(self) -> int:
+        return len(self._offers()[0])
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        d = self.coordinator.data
+        offers, source = self._offers()
+        return {
+            "details": [o.as_dict() for o in offers][:100],
+            "activated": sum(1 for o in offers if o.activated),
+            "to_activate": sum(1 for o in offers if o.activated is False),
+            "source": source,
+            "period_start": d.bonus_start.isoformat() if d.bonus_start else None,
+            "period_end": d.bonus_end.isoformat() if d.bonus_end else None,
+        }
+
+
+class AhShoppingListSensor(AhEntity, SensorEntity):
+    """The shopping list with quantity, price and bonus price per item."""
+
+    _attr_icon = "mdi:format-list-checks"
+    _attr_native_unit_of_measurement = "producten"
+    _unrecorded_attributes = frozenset({"items"})
+
+    def __init__(self, extra: AhExtraCoordinator) -> None:
+        super().__init__(extra, "shopping_list")
+
+    @property
+    def native_value(self) -> int:
+        return len(self.coordinator.data.shopping_list)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        d = self.coordinator.data
+        items, total, saving, unknown = [], 0.0, 0.0, 0
+        for i in d.shopping_list:
+            p = d.list_prices.get(i.product_id) if i.product_id is not None else None
+            row = {"name": i.description, "quantity": i.quantity, "product_id": i.product_id, "uid": i.uid}
+            row.update(p.as_dict() if p else {"price": None, "was": None, "discount": None,
+                                               "unit_price": None, "image": None})
+            items.append(row)
+            if p and p.price is not None:
+                total += p.price * i.quantity
+                if p.was is not None:
+                    saving += (p.was - p.price) * i.quantity
+            else:
+                unknown += 1
+        return {"items": items[:150], "total": round(total, 2), "bonus_saving": round(saving, 2),
+                "without_price": unknown}
 
 
 # ------------------------------------------------------------------ v0.5 extras

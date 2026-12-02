@@ -1,0 +1,58 @@
+"""Run: python3 -I tests/test_prices_bonus.py  (no Home Assistant needed). All data below is made up."""
+import importlib.util
+import sys
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location(
+    "model", Path(__file__).parent.parent / "custom_components/ha_appie/model.py"
+)
+m = importlib.util.module_from_spec(spec)
+sys.modules["model"] = m
+spec.loader.exec_module(m)
+
+# ---- shopping list prices (product search v2 by ids)
+prices = m.parse_list_prices([
+    {"webshopId": 111, "title": "Melk", "currentPrice": 0.99, "priceBeforeBonus": 1.29, "isBonus": True,
+     "bonusMechanism": "25% korting", "unitPriceDescription": "prijs per liter 0.99",
+     "images": [{"url": "https://example.invalid/s.jpg", "width": 200}]},
+    {"webshopId": "222", "title": "Brood", "priceBeforeBonus": 2.49},  # no bonus: only priceBeforeBonus
+    {"webshopId": 333, "currentPrice": 1.5, "priceBeforeBonus": 1.5, "isBonus": False},
+    {"webshopId": 444, "currentPrice": 3.0, "priceBeforeBonus": 4.0, "isBonus": True,
+     "discountLabels": [{"defaultDescription": "1 + 1 gratis"}]},
+    {"title": "geen id"}, "junk", {"webshopId": "x"},
+])
+assert set(prices) == {111, 222, 333, 444}
+assert prices[111].price == 0.99 and prices[111].was == 1.29 and prices[111].discount == "25% korting"
+assert prices[111].unit_price == "prijs per liter 0.99" and prices[111].image == "https://example.invalid/s.jpg"
+assert prices[222].price == 2.49 and prices[222].was is None and prices[222].discount is None
+assert prices[333].price == 1.5 and prices[333].was is None and prices[333].discount is None
+assert prices[444].discount == "1 + 1 gratis" and prices[444].was == 4.0
+assert prices[111].as_dict()["price"] == 0.99
+assert m.parse_list_prices(None) == {} and m.parse_list_prices({"x": 1}) == {}
+
+# ---- bonus offers with product ids, period and type
+offers = m.parse_bonus_offers({"bonusGroupOrProducts": [
+    {"bonusGroup": {"id": "385568", "segmentDescription": "Alle AH kaas", "category": "Kaas",
+                    "discountDescription": "2e halve prijs", "exampleFromPrice": 4.0, "exampleForPrice": 3.0,
+                    "bonusStartDate": "2026-11-30", "bonusEndDate": "2026-12-06",
+                    "products": [{"webshopId": 1}, {"webshopId": "2"}, {"webshopId": 1}, {"x": 1}, "junk"]}},
+    {"bonusGroup": {"id": 7, "category": "Fruit", "products": [{"webshopId": 9}]}},
+    {"product": {"webshopId": 5, "title": "Koffie", "currentPrice": 5.0, "priceBeforeBonus": 6.5,
+                 "bonusMechanism": "VOOR 5.00", "bonusStartDate": "2026-11-30", "bonusEndDate": "2026-12-06",
+                 "activationStatus": "ACTIVATED", "bonusSegmentId": 4242}},
+    {"product": {"title": "zonder id", "activationStatus": "ACTIVATABLE"}},
+    "junk",
+]}, "PREVIOUSLY_BOUGHT")
+g, g1, p, p2 = offers
+assert g.title == "Alle AH kaas" and g.discount == "2e halve prijs" and g.price == 3.0 and g.was == 4.0
+assert g.product_ids == (1, 2) and g.product_id is None and g.offer_id == "385568"
+assert g.start == "2026-11-30" and g.end == "2026-12-06" and g.bonus_type == "PREVIOUSLY_BOUGHT"
+assert g1.product_ids == (9,) and g1.product_id == 9 and g1.offer_id == "7"
+assert p.product_ids == (5,) and p.product_id == 5 and p.activated is True and p.offer_id == "4242"
+assert p2.product_ids == () and p2.product_id is None and p2.activated is False
+d = g.as_dict()
+assert d["product_ids"] == [1, 2] and d["start"] == "2026-11-30" and d["bonus_type"] == "PREVIOUSLY_BOUGHT"
+# default type stays None (the v1 personal call)
+assert m.parse_bonus_offers({"bonusGroupOrProducts": [{"product": {"webshopId": 1}}]})[0].bonus_type is None
+
+print("prijzen en bonus: tests geslaagd")

@@ -33,6 +33,7 @@ from .model import (
     parse_bargains,
     parse_bonus_offers,
     parse_convert,
+    parse_list_prices,
     parse_delivery_slots,
     parse_favorite_lists,
     parse_member_cards,
@@ -333,18 +334,35 @@ class AhClient:
     async def async_remove_list_item(self, uid: str) -> None:
         await self._authed("PATCH", LIST_PATH, {"items": [payload_from_uid(uid)]})
 
-    async def async_get_bonus(self, today) -> tuple[Any, BonusSection, BonusSection]:
-        """(period, personal, previously_bought) for the bonus period containing `today`."""
+    async def async_get_bonus(
+        self, today
+    ) -> tuple[Any, BonusSection, BonusSection, dict[str, list], list[str]]:
+        """(period, personal, previously_bought, offers per bonusType, all bonusTypes) for the bonus
+        period containing `today`. Besides the two summary sections, any Bonus Box section AH lists
+        (a bonusType with BOX in it) is read too; the big national bonus is not."""
         meta = await self._authed("GET", BONUS_PATH + "bonuspage/v3/metadata")
         period = pick_bonus_period(meta, today)
         urls = bonus_section_urls(period)
         empty = BonusSection(0, [])
-        sections = []
-        for kind in ("PERSONAL", "PREVIOUSLY_BOUGHT"):
-            sections.append(
-                parse_bonus_section(await self._authed("GET", BONUS_PATH + urls[kind])) if kind in urls else empty
-            )
-        return period, sections[0], sections[1]
+        sections: dict[str, BonusSection] = {}
+        offers: dict[str, list] = {}
+        wanted = ["PERSONAL", "PREVIOUSLY_BOUGHT"] + [k for k in urls if "BOX" in k.upper()]
+        for kind in wanted:
+            if kind not in urls:
+                continue
+            data = await self._authed("GET", BONUS_PATH + urls[kind])
+            sections[kind] = parse_bonus_section(data)
+            offers[kind] = parse_bonus_offers(data, kind)
+        return (period, sections.get("PERSONAL", empty), sections.get("PREVIOUSLY_BOUGHT", empty),
+                offers, sorted(urls))
+
+    async def async_get_list_prices(self, ids: list[int]) -> dict[int, Any]:
+        """Prices for the shopping list: one product search call per 50 products."""
+        out: dict[int, Any] = {}
+        ids = list(dict.fromkeys(int(i) for i in ids))
+        for i in range(0, len(ids), 50):
+            out.update(parse_list_prices(await self.async_get_products(ids[i:i + 50])))
+        return out
 
     # ------------------------------------------------------------ v0.5 extras
     # All read-only, except adding to a favourite list (the user's own action).

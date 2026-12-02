@@ -141,6 +141,9 @@ class ExtraData:
     basket_total: float | None = None
     basket_discount: float | None = None
     personal_offers: list["BonusOffer"] | None = None  # None: v1/personal not available
+    bonus_offers: dict[str, list["BonusOffer"]] = field(default_factory=dict)  # bonusType -> offers (v3 sections)
+    bonus_types: list[str] = field(default_factory=list)  # every bonusType AH lists for this week
+    list_prices: dict[int, "ListPrice"] = field(default_factory=dict)  # product_id -> price
 
 
 def _title(product: dict | None) -> str:
@@ -791,6 +794,27 @@ class BonusOffer:
     product_id: int | None = None
     image: str | None = None
     end: str | None = None
+    start: str | None = None
+    product_ids: tuple[int, ...] = ()  # every product the offer covers (+1/+2/+3 buttons)
+    offer_id: str | None = None
+    bonus_type: str | None = None  # section it came from (PERSONAL, PREVIOUSLY_BOUGHT, ...)
+
+    def as_dict(self) -> dict:
+        return {"title": self.title, "discount": self.discount, "category": self.category,
+                "activated": self.activated, "price": self.price, "was": self.was,
+                "product_id": self.product_id, "product_ids": list(self.product_ids), "image": self.image,
+                "start": self.start, "end": self.end, "offer_id": self.offer_id, "bonus_type": self.bonus_type}
+
+
+def _ids(items: Any) -> tuple[int, ...]:
+    out = []
+    for p in items if isinstance(items, list) else []:
+        pid = p.get("webshopId") if isinstance(p, dict) else p
+        try:
+            out.append(int(pid))
+        except (TypeError, ValueError):
+            continue
+    return tuple(dict.fromkeys(out))
 
 
 def _first_label(p: dict) -> str | None:
@@ -799,7 +823,7 @@ def _first_label(p: dict) -> str | None:
     return first.get("defaultDescription")
 
 
-def parse_bonus_offers(data: dict | None) -> list[BonusOffer]:
+def parse_bonus_offers(data: dict | None, bonus_type: str | None = None) -> list[BonusOffer]:
     out = []
     for entry in (data or {}).get("bonusGroupOrProducts") or []:
         if not isinstance(entry, dict):
@@ -807,21 +831,58 @@ def parse_bonus_offers(data: dict | None) -> list[BonusOffer]:
         if isinstance(entry.get("product"), dict):
             p = entry["product"]
             status = p.get("activationStatus") or entry.get("activationStatus")
-            pid = p.get("webshopId")
+            ids = _ids([p])
             out.append(BonusOffer(
                 _title(p), p.get("bonusMechanism") or _first_label(p), p.get("mainCategory"),
                 (status == "ACTIVATED") if status else None,
                 _amount(p.get("currentPrice")), _amount(p.get("priceBeforeBonus")),
-                int(pid) if pid is not None else None, product_image(p), p.get("bonusEndDate")))
+                ids[0] if ids else None, product_image(p), p.get("bonusEndDate"),
+                p.get("bonusStartDate"), ids, str(p.get("bonusSegmentId") or "") or None, bonus_type))
         elif isinstance(entry.get("bonusGroup"), dict):
             g = entry["bonusGroup"]
             status = g.get("activationStatus")
+            ids = _ids(g.get("products"))
             out.append(BonusOffer(
                 g.get("segmentDescription") or g.get("category") or "Bonus",
                 g.get("discountDescription") or _first_label(g), g.get("category"),
                 (status == "ACTIVATED") if status else None,
-                _amount(g.get("exampleForPrice")), _amount(g.get("exampleFromPrice")), None,
-                product_image(g), g.get("bonusEndDate")))
+                _amount(g.get("exampleForPrice")), _amount(g.get("exampleFromPrice")),
+                ids[0] if len(ids) == 1 else None, product_image(g) or product_image(
+                    (g.get("products") or [None])[0] if isinstance(g.get("products"), list) else None),
+                g.get("bonusEndDate"), g.get("bonusStartDate"), ids,
+                str(g.get("id") or "") or None, bonus_type))
+    return out
+
+
+# ---- prices for the shopping list (one product search call for all list items)
+
+@dataclass(frozen=True)
+class ListPrice:
+    price: float | None  # what you pay now (bonus price when in bonus)
+    was: float | None  # normal price, only when it differs from price
+    discount: str | None  # bonus text, e.g. "2e halve prijs"
+    unit_price: str | None  # "prijs per kg 4.98"
+    image: str | None = None
+
+    def as_dict(self) -> dict:
+        return {"price": self.price, "was": self.was, "discount": self.discount,
+                "unit_price": self.unit_price, "image": self.image}
+
+
+def parse_list_prices(products: list | None) -> dict[int, ListPrice]:
+    out: dict[int, ListPrice] = {}
+    for p in products if isinstance(products, list) else []:
+        if not isinstance(p, dict):
+            continue
+        try:
+            pid = int(p["webshopId"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        now, before = _amount(p.get("currentPrice")), _amount(p.get("priceBeforeBonus"))
+        price = now if now else before
+        was = before if (now and before and before != now) else None
+        bonus = (p.get("bonusMechanism") or _first_label(p)) if (p.get("isBonus") or was) else None
+        out[pid] = ListPrice(price, was, bonus, p.get("unitPriceDescription"), product_image(p))
     return out
 
 

@@ -289,7 +289,7 @@ class AhExtraCoordinator(DataUpdateCoordinator[ExtraData]):
         await part("history", self.regulars.async_sync(self.client))
         new.regulars, new.known = self.regulars.regulars, self.regulars.known
         if (v := await part("bonus", self.client.async_get_bonus(today))) is not None:
-            period, new.bonus_personal, new.bonus_previous = v
+            period, new.bonus_personal, new.bonus_previous, new.bonus_offers, new.bonus_types = v
             new.bonus_start = _iso(period, "bonusStartDate")
             new.bonus_end = _iso(period, "bonusEndDate")
 
@@ -298,6 +298,12 @@ class AhExtraCoordinator(DataUpdateCoordinator[ExtraData]):
 
         # ---- v0.5 extras: optional, never counted as failures
         entry = self.config_entry
+        ids = [i.product_id for i in new.shopping_list if i.product_id is not None]
+        if ids:
+            if (v := await _soft("list prices", self.client.async_get_list_prices(ids))) is not None:
+                new.list_prices = v
+        else:
+            new.list_prices = {}
         if (v := await _soft("basket total", self.client.async_get_basket_total())) is not None:
             new.basket_total, new.basket_discount = v
         if opt(entry, OPT_RECEIPT_DETAILS) and new.receipts:
