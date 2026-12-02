@@ -3,6 +3,9 @@
 Nieuwste bovenaan. Bij elke nieuwe versie: regel toevoegen, `version` in `manifest.json` ophogen en de README bijwerken zodat die alleen beschrijft wat er nú in zit.
 Newest first. For every release: add an entry, bump `version` in `manifest.json` and update the README so it only describes what is in the integration now.
 
+## 0.5.1.3 (fork MipMip478)
+- Nieuwe sensor **Laatste factuur** (bij *Bezorgdetails*): datum van de nieuwste bezorgde online bestelling; attributen `invoice_number`, `amount` (incl. btw), `to_pay`, `order_id`, `month_total`, `invoices` (laatste 10), `source`, `error`. Bedragen uit `orderFulfillments` → `costOverview`; kent AH die velden niet, dan alleen factuurnummers via de bestelgegevens (`source: order_details`, met de fout in `error`). Elk uur ververst.
+
 ## 0.5.1.2 (fork MipMip478)
 - Nieuwe actie `ha_appie.recipe_products` (`recipe_id`, optioneel `persons`): een Allerhande-recept met per ingrediënt `text`, `name`, `amount`/`unit` (omgerekend), het AH-voorstel (`product_id`, `title`, `sales_unit_size`), `packs` (pakken voor dat aantal personen), `price`, `was`, `discount`, `unit_price`, `image`; plus `total`. Zonder AH-voorstel: `product_id` null en `packs` 0. Drie AH-opvragen per aanroep.
 

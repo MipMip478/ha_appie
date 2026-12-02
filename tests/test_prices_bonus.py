@@ -73,4 +73,22 @@ assert pep["product_id"] is None and pep["packs"] == 0 and pep["title"] is None
 assert m.recipe_shopping_lines(recipe, sugg, pr)[0]["packs"] == 2  # 500 g / 300 g
 assert m.recipe_shopping_lines({"ingredients": []}, {}, {}) == []
 
-print("prijzen, bonus en recept: tests geslaagd")
+# ---- invoices of online orders (orderFulfillments CLOSED with costOverview)
+from datetime import date
+inv = m.parse_invoices({"orderFulfillments": {"result": [
+    {"orderId": 1, "delivery": {"status": "DELIVERED", "slot": {"date": "2026-11-25"}},
+     "totalPrice": {"totalPrice": {"amount": 220.0}},
+     "costOverview": {"invoiceId": "3018325-00006", "aggregatedTotalPriceAfterDelivery": {"amount": 223.38},
+                      "payments": {"toBePaid": [{"amount": {"amount": 0}}]}}},
+    {"orderId": 2, "delivery": {"status": "DELIVERED", "slot": {"date": "2026-12-02"}},
+     "totalPrice": {"totalPrice": {"amount": 150.5}}, "costOverview": {"invoiceId": None, "payments": {"toBePaid": {"amount": 150.5}}}},
+    {"orderId": 3, "delivery": {"status": "CANCELLED", "slot": {"date": "2026-12-01"}}},
+    {"orderId": "x", "delivery": {"status": "DELIVERED", "slot": {"date": "2026-12-01"}}}, "junk",
+]}})
+assert [i.order_id for i in inv] == [2, 1]  # newest first, cancelled and garbage skipped
+assert inv[1].invoice_id == "3018325-00006" and inv[1].amount == 223.38 and inv[1].to_pay == 0.0
+assert inv[0].invoice_id is None and inv[0].amount == 150.5 and inv[0].to_pay == 150.5
+assert m.invoices_in_month(inv, 2026, 11) == 223.38 and m.invoices_in_month(inv, 2026, 12) == 150.5
+assert inv[1].as_dict()["date"] == "2026-11-25" and m.parse_invoices(None) == []
+
+print("prijzen, bonus, recept en facturen: tests geslaagd")

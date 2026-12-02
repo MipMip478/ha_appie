@@ -16,9 +16,11 @@ from .model import (
     BasketItem,
     BonusSection,
     Delivery,
+    Invoice,
     ListItem,
     Receipt,
     bonus_section_urls,
+    parse_invoices,
     list_payload,
     parse_basket,
     parse_bonus_section,
@@ -75,6 +77,11 @@ ORDER_QUERY = "{ order(id: %d) { orderLines { quantity product { id title brand 
 CLOSED_QUERY = (
     "{ orderFulfillments(status: CLOSED, size: 100) { result { orderId delivery "
     "{ status slot { date startTime endTime } } } } }"
+)
+INVOICES_QUERY = (  # costOverview: fields from the AH schema (appie-go doc, 2026-01); see async_get_invoices
+    "{ orderFulfillments(status: CLOSED, size: 40) { result { orderId delivery { status slot { date startTime endTime } } "
+    "totalPrice { totalPrice { amount } } costOverview { invoiceId aggregatedTotalPriceAfterDelivery { amount } "
+    "payments { toBePaid { amount } } } } } }"
 )
 SEARCH_PATH = "/mobile-services/product/search/v2"
 LIST_PATH = "/mobile-services/shoppinglist/v2/items"
@@ -326,6 +333,20 @@ class AhClient:
         data = await self._authed("GET", path, headers={"x-application": "AHWEBSHOP"})
         hits = (data or {}).get("products") or (data or {}).get("data") or [] if isinstance(data, dict) else []
         return [h for h in hits if isinstance(h, dict)]
+
+    async def async_get_invoices(self) -> tuple[list, str, str | None]:
+        """(invoices newest first, source, error). Source 'cost_overview' has amounts; when AH rejects
+        those fields, 'order_details' gives the invoice numbers of the last 5 deliveries without amounts."""
+        try:
+            return parse_invoices(await self._graphql(INVOICES_QUERY)), "cost_overview", None
+        except AhApiError as err:
+            error = str(err)[:200]
+        out = []
+        closed = [d for d in await self.async_get_closed_deliveries() if d.state == "bezorgd"]
+        for d in sorted(closed, key=lambda d: d.day, reverse=True)[:5]:
+            details = await self.async_get_order_details(d.order_id)
+            out.append(Invoice(d.order_id, d.day, details.invoice_id if details else None, None, None))
+        return out, "order_details", error
 
     async def async_get_closed_deliveries(self) -> list[Delivery]:
         """Finished and cancelled orders (about the last 6 months)."""

@@ -99,6 +99,9 @@
       },
       "shopping_list": {
         "name": "Shopping list"
+      },
+      "last_invoice": {
+        "name": "Last invoice"
       }
     },
     "event": {

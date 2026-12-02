@@ -919,6 +919,56 @@ def parse_order_details(data: dict | None) -> OrderDetails | None:
 
 
 @dataclass(frozen=True)
+class Invoice:
+    """The invoice of a delivered online order (the AH 'Facturen' page)."""
+    order_id: int
+    day: date  # delivery date
+    invoice_id: str | None  # also the invoice number, e.g. 3018325-00006
+    amount: float | None  # total incl. VAT
+    to_pay: float | None  # still open
+
+    def as_dict(self) -> dict:
+        return {"order_id": self.order_id, "date": self.day.isoformat(), "invoice_number": self.invoice_id,
+                "amount": self.amount, "to_pay": self.to_pay}
+
+
+def _money_sum(value: Any) -> float | None:
+    """Money or a list of Money-carrying items -> one amount."""
+    if isinstance(value, list):
+        parts = [a for v in value if (a := _amount((v or {}).get("amount") if isinstance(v, dict) else v)) is not None]
+        return round(sum(parts), 2) if parts else (0.0 if value == [] else None)
+    if isinstance(value, dict) and "amount" in value and isinstance(value["amount"], dict):
+        return _amount(value["amount"])
+    return _amount(value)
+
+
+def parse_invoices(data: dict | None) -> list[Invoice]:
+    """Delivered orders from orderFulfillments with costOverview, newest first."""
+    out = []
+    for item in ((data or {}).get("orderFulfillments") or {}).get("result") or []:
+        try:
+            d = item["delivery"]
+            if d.get("status") != "DELIVERED":
+                continue
+            day = date.fromisoformat(d["slot"]["date"])
+            oid = int(item["orderId"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        cost = item.get("costOverview") or {}
+        amount = _amount(cost.get("aggregatedTotalPriceAfterDelivery"))
+        if amount is None:
+            amount = _amount(((item.get("totalPrice") or {}).get("totalPrice")))
+        pay = (cost.get("payments") or {}).get("toBePaid") if isinstance(cost.get("payments"), dict) else None
+        inv = cost.get("invoiceId")
+        out.append(Invoice(oid, day, str(inv) if inv not in (None, "", 0) else None, amount, _money_sum(pay)))
+    return sorted(out, key=lambda i: (i.day, i.order_id), reverse=True)
+
+
+def invoices_in_month(invoices: list[Invoice], year: int, month: int) -> float:
+    return round(sum(i.amount or 0 for i in invoices if i.day.year == year and i.day.month == month), 2)
+
+
+@dataclass(frozen=True)
 class TrackTrace:
     type: str | None
     message: str | None

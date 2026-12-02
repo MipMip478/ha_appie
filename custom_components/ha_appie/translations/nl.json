@@ -99,6 +99,9 @@
       },
       "shopping_list": {
         "name": "Boodschappenlijst"
+      },
+      "last_invoice": {
+        "name": "Laatste factuur"
       }
     },
     "event": {

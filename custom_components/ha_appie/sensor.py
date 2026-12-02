@@ -25,7 +25,7 @@ from .const import (
 )
 from .coordinator import AhCoordinator, AhExtraCoordinator, AhInfoCoordinator
 from .entity import AhEntity
-from .model import STATES, Delivery, saved_in_month, spent_in_month, spent_per_month, store_open_state
+from .model import STATES, Delivery, invoices_in_month, saved_in_month, spent_in_month, spent_per_month, store_open_state
 
 
 def _slot(delivery: Delivery, t) -> datetime:
@@ -57,6 +57,8 @@ async def async_setup_entry(
     new: list[SensorEntity] = []
     if opt(entry, OPT_DELIVERY_DETAILS):
         new += [AhEtaSensor(c), AhClosingTimeSensor(c)]
+        if rt.info is not None:
+            new.append(AhLastInvoiceSensor(rt.info))
     if opt(entry, OPT_RECEIPT_DETAILS):
         new.append(AhSavedMonthSensor(x, rt.receipts))
     i = rt.info
@@ -575,3 +577,40 @@ class AhFreeSlotSensor(AhEntity, SensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         return {"slots": [{"start": s.start.isoformat(), "end": s.end.isoformat(), "price": s.price}
                           for s in self._free()][:60]}
+
+
+class AhLastInvoiceSensor(AhEntity, SensorEntity):
+    """Invoice of the newest delivered online order (the 'Facturen' page), with this month's total."""
+
+    _attr_device_class = SensorDeviceClass.DATE
+    _attr_icon = "mdi:file-document-outline"
+    _unrecorded_attributes = frozenset({"invoices"})
+
+    def __init__(self, info: AhInfoCoordinator) -> None:
+        super().__init__(info, "last_invoice")
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.coordinator.data.invoices is not None
+
+    @property
+    def native_value(self):
+        inv = self.coordinator.data.invoices
+        return inv[0].day if inv else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        d = self.coordinator.data
+        inv = d.invoices or []
+        last = inv[0] if inv else None
+        today = dt_util.now().date()
+        return {
+            "invoice_number": last.invoice_id if last else None,
+            "amount": last.amount if last else None,
+            "to_pay": last.to_pay if last else None,
+            "order_id": last.order_id if last else None,
+            "month_total": invoices_in_month(inv, today.year, today.month) if d.invoices_source == "cost_overview" else None,
+            "invoices": [i.as_dict() for i in inv[:10]],
+            "source": d.invoices_source,
+            "error": d.invoices_error,
+        }

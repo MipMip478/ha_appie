@@ -324,6 +324,9 @@ class InfoData:
     cards: dict[str, str] | None = None
     memberships: list[str] = field(default_factory=list)
     slots: list[Slot] | None = None
+    invoices: list | None = None  # Invoice, newest first
+    invoices_source: str | None = None
+    invoices_error: str | None = None
 
 
 class AhInfoCoordinator(DataUpdateCoordinator[InfoData]):
@@ -359,6 +362,15 @@ class AhInfoCoordinator(DataUpdateCoordinator[InfoData]):
                 new.cards, new.memberships = cards
             else:
                 new.cards, new.memberships = old.cards, old.memberships
+        if opt(entry, OPT_DELIVERY_DETAILS):
+            got = await _soft("invoices", self.client.async_get_invoices())
+            if got is not None:
+                new.invoices, new.invoices_source, new.invoices_error = got
+                if new.invoices_error:
+                    _LOGGER.info("Invoice amounts not available, numbers only: %s", new.invoices_error)
+            else:
+                new.invoices, new.invoices_source, new.invoices_error = (
+                    old.invoices, old.invoices_source, old.invoices_error)
         if opt(entry, OPT_DELIVERY_SLOTS) and (address := slot_address(entry.options)):
             new.slots = await _soft("delivery slots", self.client.async_get_delivery_slots(address))
         return new
