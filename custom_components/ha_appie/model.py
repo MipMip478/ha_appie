@@ -573,6 +573,63 @@ def packs_needed(amount: float | None, unit: str | None, pack: str | None) -> in
     return max(1, math.ceil(need[1] / size[1] - 1e-9))
 
 
+_SPOON_ML = {"el": 15, "eetlepel": 15, "eetlepels": 15, "tl": 5, "theelepel": 5, "theelepels": 5}
+_PACK_WORDS = {"blik", "blikje", "blikjes", "pak", "pakje", "pakjes", "pakken", "zak", "zakje", "zakjes", "zakken",
+               "fles", "flessen", "pot", "potten", "doos", "bos", "bosje", "bosjes"}
+_TITLE_PIECES = re.compile(r"(\d+)\s*(?:stuks|stuk|st\.?(?=\s|$)|-?pack|x(?=\s|$))", re.IGNORECASE)
+
+
+def _fmt(x: float) -> str:
+    return str(int(round(x))) if abs(x - round(x)) < 0.05 else f"{x:.1f}".replace(".", ",")
+
+
+def pack_estimate(amount: float | None, unit: str | None, size: str | None, title: str | None = None
+                  ) -> tuple[int, bool, str]:
+    """(packs, estimated, basis) for one recipe line against AH's proposed product.
+    Like packs_needed, but also: spoons as 15/5 ml (1 g per ml against a pack in grams), pieces from the
+    title ('12 stuks', '4-pack') when the pack size is a weight, and 'per stuk'. When nothing can be compared
+    it returns 1 pack with estimated=True, so a dashboard can show that the number is a guess."""
+    u = (unit or "").lower().rstrip(".")
+    if amount is None or amount <= 0:
+        return 1, True, "geen hoeveelheid in het recept"
+    size_l = (size or "").strip().lower()
+    pack = parse_pack_size(size)
+    if pack is None and re.match(r"^per\s+stuk", size_l):
+        pack = ("count", 1.0)
+    if u in _SPOON_ML:
+        need, approx, what = ("volume", amount * _SPOON_ML[u]), True, f"{_fmt(amount)} {u} ≈ {_fmt(amount * _SPOON_ML[u])} ml"
+    elif u in _PACK_WORDS:
+        if pack is None or pack[0] == "count" and pack[1] == 1:
+            return max(1, math.ceil(amount - 1e-9)), False, f"{_fmt(amount)} {u} = {math.ceil(amount - 1e-9)} verpakking(en)"
+        return 1, True, f"{_fmt(amount)} {u} niet te vergelijken met {size}"
+    elif u in _COUNT_UNITS and u not in {"stuk", "stuks"}:
+        return 1, True, f"{_fmt(amount)} {u} niet te vergelijken met {size or 'de verpakking'}"
+    else:
+        need, approx = _dimension(amount, unit), False
+        what = f"{_fmt(amount)} {unit}" if unit else f"{_fmt(amount)} stuks"
+    if need[0] == "count":
+        pieces = None
+        if pack and pack[0] == "count":
+            pieces = pack[1]
+        else:
+            m = _TITLE_PIECES.search(title or "") or _TITLE_PIECES.search(size or "")
+            if m and int(m.group(1)) > 0:
+                pieces = float(m.group(1))
+        if pieces:
+            n = max(1, math.ceil(need[1] / pieces - 1e-9))
+            return n, approx, f"{what} / {_fmt(pieces)} stuks per verpakking"
+        return 1, True, f"{what}; aantal stuks per verpakking ({size or 'onbekend'}) niet bekend"
+    if pack is None or pack[1] <= 0:
+        return 1, True, f"{what}; verpakking {size or 'onbekend'} niet te vergelijken"
+    if pack[0] != need[0]:
+        if {pack[0], need[0]} == {"mass", "volume"}:
+            n = max(1, math.ceil(need[1] / pack[1] - 1e-9))
+            return n, True, f"{what} / {size} (1 g ≈ 1 ml)"
+        return 1, True, f"{what} niet te vergelijken met {size}"
+    n = max(1, math.ceil(need[1] / pack[1] - 1e-9))
+    return n, approx, f"{what} / {size}"
+
+
 def search_variants(name: str) -> list[str]:
     """Spellings to try when searching for an ingredient: as typed, without brand, singular/plural, no diminutive."""
     base = " ".join(t for t in name.lower().split() if t != "ah")
@@ -1259,9 +1316,10 @@ def recipe_shopping_lines(
         s = suggestions.get(text.strip())
         pid, title, size = s if s else (None, None, None)
         p = prices.get(pid) if pid is not None else None
+        packs, estimated, basis = pack_estimate(amount, ing.unit, size, title) if pid is not None else (0, False, "")
         row = {"text": text.strip(), "name": ing.name, "amount": round(amount, 2) if amount is not None else None,
                "unit": ing.unit, "product_id": pid, "title": title, "sales_unit_size": size,
-               "packs": packs_needed(amount, ing.unit, size) if pid is not None else 0}
+               "packs": packs, "packs_estimated": estimated, "pack_basis": basis}
         row.update(p.as_dict() if p else {"price": None, "was": None, "discount": None,
                                           "unit_price": None, "image": None})
         rows.append(row)

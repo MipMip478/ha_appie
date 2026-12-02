@@ -91,4 +91,24 @@ assert inv[0].invoice_id is None and inv[0].amount == 150.5 and inv[0].to_pay ==
 assert m.invoices_in_month(inv, 2026, 11) == 223.38 and m.invoices_in_month(inv, 2026, 12) == 150.5
 assert inv[1].as_dict()["date"] == "2026-11-25" and m.parse_invoices(None) == []
 
-print("prijzen, bonus, recept en facturen: tests geslaagd")
+# ---- pack estimates (examples from "Vegetarische wraps van de BBQ" for 13 persons)
+pe = m.pack_estimate
+assert pe(6.5, None, "per bosje", "AH Bosuitjes") == (1, True, "6,5 stuks; aantal stuks per verpakking (per bosje) niet bekend")
+assert pe(13, None, "740 g", "AH Tortilla wraps large 12 stuks")[:2] == (2, False)
+n, est, basis = pe(26, "el", "230 g", "AH Red Mexican salsa")
+assert (n, est) == (2, True) and "390 ml" in basis and "1 g" in basis
+assert pe(1300, "g", "200 g", "AH Kidneybonen")[:2] == (7, False)
+assert pe(487.5, "g", "150 g", "AH Cheddar")[:2] == (4, False)
+assert pe(2, "blikken", None, "x")[0] in (1, 2)  # unknown word stays safe
+assert pe(2, "blik", "400 g", "AH Tomaten")[:2] == (1, True)  # blik vs grams: not comparable
+assert pe(2, "blik", "per stuk", "AH Tomaten")[:2] == (2, False)
+assert pe(3, None, "per stuk", "AH Avocado")[:2] == (3, False)
+assert pe(5, None, "4-pack", "AH Eieren")[:2] == (2, False)  # '4-pack' read from the size
+assert pe(2, "tl", "14 g", "Verstegen Tijm")[:2] == (1, True)
+assert pe(1, "snufje", "100 g", "zout")[:2] == (1, True)
+assert pe(None, None, "100 g", "x")[:2] == (1, True)
+rows = m.recipe_shopping_lines({"persons": 4, "ingredients": ["2 el salsa", "peper"]},
+                               {"2 el salsa": (5, "Salsa", "230 g")}, {}, 4)
+assert rows[0]["packs_estimated"] is True and rows[0]["pack_basis"] and rows[1]["packs_estimated"] is False
+
+print("prijzen, bonus, recept, pakken en facturen: tests geslaagd")

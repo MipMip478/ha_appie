@@ -3,6 +3,9 @@
 Nieuwste bovenaan. Bij elke nieuwe versie: regel toevoegen, `version` in `manifest.json` ophogen en de README bijwerken zodat die alleen beschrijft wat er nú in zit.
 Newest first. For every release: add an entry, bump `version` in `manifest.json` and update the README so it only describes what is in the integration now.
 
+## 0.5.1.6 (fork MipMip478)
+- `recipe_products`: betere `packs` plus nieuwe velden `packs_estimated` (true = schatting) en `pack_basis` (uitleg). Eetlepel/theelepel als 15/5 ml (1 g ≈ 1 ml tegen een verpakking in gram), aantal stuks uit de titel of maat (`12 stuks`, `4-pack`), `per stuk`, en blik/pak/zak/fles/pot/bosje als hele verpakkingen. Niet te vergelijken (bv. stuks tegen `per bosje`): 1 pak met `packs_estimated: true`.
+
 ## 0.5.1.5 (fork MipMip478)
 - Laatste factuur: `toBePaid { amount { amount } }` (AH: CostOverviewPaymentItem.amount is een object).
 
