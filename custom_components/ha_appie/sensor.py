@@ -609,7 +609,8 @@ class AhLastInvoiceSensor(AhEntity, SensorEntity):
             "amount": last.amount if last else None,
             "to_pay": last.to_pay if last else None,
             "order_id": last.order_id if last else None,
-            "month_total": invoices_in_month(inv, today.year, today.month) if d.invoices_source == "cost_overview" else None,
+            "month_total": invoices_in_month(inv, today.year, today.month)
+            if any(i.amount is not None for i in inv) else None,
             "invoices": [i.as_dict() for i in inv[:10]],
             "source": d.invoices_source,
             "error": d.invoices_error,

@@ -3,6 +3,9 @@
 Nieuwste bovenaan. Bij elke nieuwe versie: regel toevoegen, `version` in `manifest.json` ophogen en de README bijwerken zodat die alleen beschrijft wat er nú in zit.
 Newest first. For every release: add an entry, bump `version` in `manifest.json` and update the README so it only describes what is in the integration now.
 
+## 0.5.1.4 (fork MipMip478)
+- Laatste factuur: probeert na elkaar `costOverview`, `totalPrice` en per bestelling `order(id) { price }` voor het bedrag; ontbrekende factuurnummers uit de bestelgegevens. Een HTTP-fout van AH's GraphQL toont nu ook AH's eigen foutmelding.
+
 ## 0.5.1.3 (fork MipMip478)
 - Nieuwe sensor **Laatste factuur** (bij *Bezorgdetails*): datum van de nieuwste bezorgde online bestelling; attributen `invoice_number`, `amount` (incl. btw), `to_pay`, `order_id`, `month_total`, `invoices` (laatste 10), `source`, `error`. Bedragen uit `orderFulfillments` → `costOverview`; kent AH die velden niet, dan alleen factuurnummers via de bestelgegevens (`source: order_details`, met de fout in `error`). Elk uur ververst.
 

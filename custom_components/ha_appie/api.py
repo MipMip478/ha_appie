@@ -78,11 +78,13 @@ CLOSED_QUERY = (
     "{ orderFulfillments(status: CLOSED, size: 100) { result { orderId delivery "
     "{ status slot { date startTime endTime } } } } }"
 )
-INVOICES_QUERY = (  # costOverview: fields from the AH schema (appie-go doc, 2026-01); see async_get_invoices
-    "{ orderFulfillments(status: CLOSED, size: 40) { result { orderId delivery { status slot { date startTime endTime } } "
-    "totalPrice { totalPrice { amount } } costOverview { invoiceId aggregatedTotalPriceAfterDelivery { amount } "
-    "payments { toBePaid { amount } } } } } }"
+_INVOICE_BASE = "{ orderFulfillments(status: CLOSED, size: 40) { result { orderId delivery { status slot { date startTime endTime } } "
+INVOICE_QUERIES = (  # tried in order; field names from the AH schema (appie-go doc, 2026-01), see async_get_invoices
+    ("cost_overview", _INVOICE_BASE + "costOverview { invoiceId aggregatedTotalPriceAfterDelivery { amount } "
+     "payments { toBePaid { amount } } } } } }"),
+    ("total_price", _INVOICE_BASE + "totalPrice { totalPrice { amount } } } } }"),
 )
+ORDER_PRICE_QUERY = "{ order(id: %d) { price { priceTotalPayable { amount } priceAfterDiscount { amount } } } }"
 SEARCH_PATH = "/mobile-services/product/search/v2"
 LIST_PATH = "/mobile-services/shoppinglist/v2/items"
 BONUS_PATH = "/mobile-services/"
@@ -278,7 +280,11 @@ class AhClient:
         if status in (401, 403):
             raise AhAuthError("Not authorised")
         if status != 200:
-            err = AhApiError(f"HTTP {status} from {path.split('?')[0]}")
+            detail = ""
+            if isinstance(data, dict) and isinstance(data.get("errors"), list) and data["errors"]:
+                first = data["errors"][0]
+                detail = ": " + str(first.get("message") if isinstance(first, dict) else first)[:300]
+            err = AhApiError(f"HTTP {status} from {path.split('?')[0]}{detail}")
             err.status = status
             raise err
         return data
@@ -335,18 +341,43 @@ class AhClient:
         return [h for h in hits if isinstance(h, dict)]
 
     async def async_get_invoices(self) -> tuple[list, str, str | None]:
-        """(invoices newest first, source, error). Source 'cost_overview' has amounts; when AH rejects
-        those fields, 'order_details' gives the invoice numbers of the last 5 deliveries without amounts."""
-        try:
-            return parse_invoices(await self._graphql(INVOICES_QUERY)), "cost_overview", None
-        except AhApiError as err:
-            error = str(err)[:200]
-        out = []
+        """(invoices newest first, source, errors). Tries the queries with amounts; invoice numbers they lack
+        come from the order details of the newest 5. Without amounts at all: source 'order_details'."""
+        errors = []
+        for name, query in INVOICE_QUERIES:
+            try:
+                invoices = parse_invoices(await self._graphql(query))
+            except AhApiError as err:
+                errors.append(f"{name}: {err}"[:300])
+                continue
+            invoices = await self._fill_invoice_ids(invoices, errors)
+            return invoices, name, "; ".join(errors) or None
         closed = [d for d in await self.async_get_closed_deliveries() if d.state == "bezorgd"]
-        for d in sorted(closed, key=lambda d: d.day, reverse=True)[:5]:
-            details = await self.async_get_order_details(d.order_id)
-            out.append(Invoice(d.order_id, d.day, details.invoice_id if details else None, None, None))
-        return out, "order_details", error
+        out = [Invoice(d.order_id, d.day, None, None, None) for d in sorted(closed, key=lambda d: d.day, reverse=True)]
+        out = await self._fill_invoice_ids(out, errors)
+        source = "order_price" if any(i.amount is not None for i in out) else "order_details"
+        return out, source, "; ".join(errors) or None
+
+    async def _fill_invoice_ids(self, invoices: list, errors: list | None = None) -> list:
+        """Invoice numbers (order details) and amounts (order price) the list query did not give, newest 5."""
+        out = []
+        price_ok = True
+        for n, i in enumerate(invoices):
+            if n < 5 and i.invoice_id is None:
+                details = await self.async_get_order_details(i.order_id)
+                if details and details.invoice_id:
+                    i = Invoice(i.order_id, i.day, details.invoice_id, i.amount, i.to_pay)
+            if n < 5 and i.amount is None and price_ok:
+                try:
+                    price = ((await self._graphql(ORDER_PRICE_QUERY % int(i.order_id))).get("order") or {}).get("price") or {}
+                    amount = parse_amount(price.get("priceTotalPayable")) or parse_amount(price.get("priceAfterDiscount"))
+                    i = Invoice(i.order_id, i.day, i.invoice_id, amount, i.to_pay)
+                except AhApiError as err:
+                    price_ok = False
+                    if errors is not None:
+                        errors.append(f"order_price: {err}"[:300])
+            out.append(i)
+        return out
 
     async def async_get_closed_deliveries(self) -> list[Delivery]:
         """Finished and cancelled orders (about the last 6 months)."""
