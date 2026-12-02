@@ -3,6 +3,9 @@
 Nieuwste bovenaan. Bij elke nieuwe versie: regel toevoegen, `version` in `manifest.json` ophogen en de README bijwerken zodat die alleen beschrijft wat er nú in zit.
 Newest first. For every release: add an entry, bump `version` in `manifest.json` and update the README so it only describes what is in the integration now.
 
+## 0.5.1.5 (fork MipMip478)
+- Laatste factuur: `toBePaid { amount { amount } }` (AH: CostOverviewPaymentItem.amount is een object).
+
 ## 0.5.1.4 (fork MipMip478)
 - Laatste factuur: probeert na elkaar `costOverview`, `totalPrice` en per bestelling `order(id) { price }` voor het bedrag; ontbrekende factuurnummers uit de bestelgegevens. Een HTTP-fout van AH's GraphQL toont nu ook AH's eigen foutmelding.
 

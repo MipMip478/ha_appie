@@ -81,7 +81,7 @@ CLOSED_QUERY = (
 _INVOICE_BASE = "{ orderFulfillments(status: CLOSED, size: 40) { result { orderId delivery { status slot { date startTime endTime } } "
 INVOICE_QUERIES = (  # tried in order; field names from the AH schema (appie-go doc, 2026-01), see async_get_invoices
     ("cost_overview", _INVOICE_BASE + "costOverview { invoiceId aggregatedTotalPriceAfterDelivery { amount } "
-     "payments { toBePaid { amount } } } } } }"),
+     "payments { toBePaid { amount { amount } } } } } } }"),
     ("total_price", _INVOICE_BASE + "totalPrice { totalPrice { amount } } } } }"),
 )
 ORDER_PRICE_QUERY = "{ order(id: %d) { price { priceTotalPayable { amount } priceAfterDiscount { amount } } } }"
