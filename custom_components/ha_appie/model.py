@@ -1193,6 +1193,31 @@ def parse_recipe(data: dict | None) -> dict | None:
     }
 
 
+def recipe_shopping_lines(
+    recipe: dict, suggestions: dict, prices: dict, persons: int | None = None
+) -> list[dict]:
+    """One row per ingredient of an Allerhande recipe: the product AH proposes, its price and how many
+    packs cover the amount for `persons` (default: the recipe's own number). No proposal: product_id None."""
+    base = recipe.get("persons") or 4
+    persons = persons or base
+    rows = []
+    for text in recipe.get("ingredients") or []:
+        ing = parse_ingredient(text)
+        if ing is None:
+            continue
+        amount = scale_amount(ing.amount, base, persons)
+        s = suggestions.get(text.strip())
+        pid, title, size = s if s else (None, None, None)
+        p = prices.get(pid) if pid is not None else None
+        row = {"text": text.strip(), "name": ing.name, "amount": round(amount, 2) if amount is not None else None,
+               "unit": ing.unit, "product_id": pid, "title": title, "sales_unit_size": size,
+               "packs": packs_needed(amount, ing.unit, size) if pid is not None else 0}
+        row.update(p.as_dict() if p else {"price": None, "was": None, "discount": None,
+                                          "unit_price": None, "image": None})
+        rows.append(row)
+    return rows
+
+
 def parse_recipe_suggestions(data: dict | None) -> dict[str, tuple[int, str, str | None]]:
     """ingredient text -> (webshop id, title, pack size) that AH proposes for that line."""
     out = {}

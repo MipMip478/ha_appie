@@ -307,6 +307,20 @@
           "description": "List name; empty = the first"
         }
       }
+    },
+    "recipe_products": {
+      "name": "Recipe with products and prices",
+      "description": "Returns an Allerhande recipe with, per ingredient, the product AH proposes, its price and the number of packs for the chosen number of persons.",
+      "fields": {
+        "recipe_id": {
+          "name": "Recipe id",
+          "description": "Id from 'Search Allerhande recipes'"
+        },
+        "persons": {
+          "name": "Persons",
+          "description": "Optional: number of persons (default: the recipe's)"
+        }
+      }
     }
   },
   "options": {

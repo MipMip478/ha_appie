@@ -19,7 +19,7 @@ from .const import (
     OPT_RECEIPT_DETAILS,
     opt,
 )
-from .model import search_hit
+from .model import recipe_shopping_lines, search_hit
 from .pdfs import async_save_pdf
 
 _LOGGER = logging.getLogger(__name__)
@@ -86,6 +86,8 @@ ADD_PRODUCT = vol.Schema({vol.Required("product_id"): vol.Coerce(int), vol.Optio
                           vol.Optional("quantity", default=1): vol.All(vol.Coerce(int), vol.Range(min=1, max=50))})
 RECIPE_ID = vol.Schema({vol.Required("recipe_id"): vol.Coerce(int)})
 IMPORT = vol.Schema({vol.Required("recipe_id"): vol.Coerce(int), vol.Optional("name"): cv.string})
+RECIPE_PRODUCTS = vol.Schema({vol.Required("recipe_id"): vol.Coerce(int),
+                              vol.Optional("persons"): vol.All(vol.Coerce(int), vol.Range(min=1, max=30))})
 RECEIPT = vol.Schema({vol.Optional("id", default="latest"): cv.string})
 FAVORITE = vol.Schema({vol.Required("product_id"): vol.Coerce(int), vol.Optional("list"): cv.string})
 
@@ -206,6 +208,26 @@ def async_register_v05_services(hass: HomeAssistant) -> None:
                 pinned += 1
         return {"recipe": rt.recipes.recipes[rid]["name"], "ingredients": n, "products_from_ah": pinned}
 
+    async def recipe_products(call: ServiceCall) -> dict:
+        """An Allerhande recipe with, per ingredient, AH's product, price and packs for `persons`.
+        Three AH calls: the recipe, AH's product suggestions and one product search for all prices."""
+        rt = _runtime(hass)
+        _need(rt, OPT_ALLERHANDE)
+        client = rt.extra.client
+        rid = call.data["recipe_id"]
+        recipe = await _ah(client.async_get_recipe(rid))
+        if not recipe:
+            raise HomeAssistantError("Recept niet gevonden")
+        suggestions = await _ah(client.async_get_recipe_suggestions(rid)) or {}
+        ids = [s[0] for s in suggestions.values()]
+        prices = await _ah(client.async_get_list_prices(ids)) if ids else {}
+        persons = call.data.get("persons") or recipe["persons"]
+        lines = recipe_shopping_lines(recipe, suggestions, prices, persons)
+        return {"id": recipe["id"], "title": recipe["title"], "servings": recipe["persons"], "persons": persons,
+                "image": recipe["image"], "url": recipe["url"], "minutes": recipe["minutes"],
+                "ingredients": lines,
+                "total": round(sum((l["price"] or 0) * l["packs"] for l in lines), 2)}
+
     async def add_to_favorites(call: ServiceCall) -> dict:
         rt = _runtime(hass)
         _need(rt, OPT_FAVORITES)
@@ -232,4 +254,5 @@ def async_register_v05_services(hass: HomeAssistant) -> None:
     reg("search_recipes", search_recipes, SEARCH)
     reg("get_recipe", get_recipe, RECIPE_ID)
     reg("import_recipe", import_recipe, IMPORT)
+    reg("recipe_products", recipe_products, RECIPE_PRODUCTS)
     reg("add_to_favorites", add_to_favorites, FAVORITE)

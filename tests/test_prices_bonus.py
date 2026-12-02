@@ -55,4 +55,22 @@ assert d["product_ids"] == [1, 2] and d["start"] == "2026-11-30" and d["bonus_ty
 # default type stays None (the v1 personal call)
 assert m.parse_bonus_offers({"bonusGroupOrProducts": [{"product": {"webshopId": 1}}]})[0].bonus_type is None
 
-print("prijzen en bonus: tests geslaagd")
+# ---- recipe with products, prices and packs
+recipe = {"id": 1, "title": "Pasta", "persons": 4,
+          "ingredients": ["500 g gehakt", "2 uien", "1 el olijfolie", "Ingrediënten:", "peper"]}
+sugg = {"500 g gehakt": (10, "AH Rundergehakt", "300 g"), "2 uien": (20, "AH Uien", "1 kg"),
+        "1 el olijfolie": (30, "AH Olijfolie", "500 ml")}
+pr = {10: m.ListPrice(3.5, 4.0, "25% korting", None, "img10"), 20: m.ListPrice(1.0, None, None, None, None)}
+rows = m.recipe_shopping_lines(recipe, sugg, pr, 6)
+assert [r["text"] for r in rows] == ["500 g gehakt", "2 uien", "1 el olijfolie", "peper"]  # heading skipped
+g, u, o, pep = rows
+assert g["product_id"] == 10 and g["amount"] == 750 and g["unit"] == "g" and g["packs"] == 3  # 750 g / 300 g
+assert g["price"] == 3.5 and g["was"] == 4.0 and g["discount"] == "25% korting" and g["image"] == "img10"
+assert u["packs"] == 1 and u["price"] == 1.0  # 3 onions vs '1 kg': not comparable, 1 pack
+assert o["product_id"] == 30 and o["price"] is None and o["packs"] == 1  # no price known
+assert pep["product_id"] is None and pep["packs"] == 0 and pep["title"] is None
+# default persons = the recipe's
+assert m.recipe_shopping_lines(recipe, sugg, pr)[0]["packs"] == 2  # 500 g / 300 g
+assert m.recipe_shopping_lines({"ingredients": []}, {}, {}) == []
+
+print("prijzen, bonus en recept: tests geslaagd")

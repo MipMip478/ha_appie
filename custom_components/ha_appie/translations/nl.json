@@ -307,6 +307,20 @@
           "description": "Naam van de lijst; leeg = de eerste"
         }
       }
+    },
+    "recipe_products": {
+      "name": "Recept met producten en prijzen",
+      "description": "Geeft een Allerhande-recept terug met per ingrediënt het product dat AH voorstelt, de prijs en het aantal pakken voor het gekozen aantal personen.",
+      "fields": {
+        "recipe_id": {
+          "name": "Recept-id",
+          "description": "Id uit 'Allerhande-recepten zoeken'"
+        },
+        "persons": {
+          "name": "Personen",
+          "description": "Optioneel: aantal personen (standaard dat van het recept)"
+        }
+      }
     }
   },
   "options": {

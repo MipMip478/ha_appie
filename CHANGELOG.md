@@ -3,6 +3,9 @@
 Nieuwste bovenaan. Bij elke nieuwe versie: regel toevoegen, `version` in `manifest.json` ophogen en de README bijwerken zodat die alleen beschrijft wat er nú in zit.
 Newest first. For every release: add an entry, bump `version` in `manifest.json` and update the README so it only describes what is in the integration now.
 
+## 0.5.1.2 (fork MipMip478)
+- Nieuwe actie `ha_appie.recipe_products` (`recipe_id`, optioneel `persons`): een Allerhande-recept met per ingrediënt `text`, `name`, `amount`/`unit` (omgerekend), het AH-voorstel (`product_id`, `title`, `sales_unit_size`), `packs` (pakken voor dat aantal personen), `price`, `was`, `discount`, `unit_price`, `image`; plus `total`. Zonder AH-voorstel: `product_id` null en `packs` 0. Drie AH-opvragen per aanroep.
+
 ## 0.5.1.1 (fork MipMip478, op basis van PR #1 / 0.5.1)
 - Nieuwe sensor **Boodschappenlijst**: per item naam, aantal, prijs, normale prijs, bonustekst, prijs per eenheid, foto en product_id (`items`), plus `total`, `bonus_saving` en `without_price`. Prijzen komen uit één product-zoekopdracht (per 50 producten).
 - Bonus *Persoonlijk* en *Eerder gekocht*: `details` per aanbieding met kortingstekst, prijs, normale prijs, geldigheid (`start`/`end`), `product_ids` (alle producten van de aanbieding), `offer_id` en `bonus_type`. Attribuut `bonus_types` toont welke bonussecties AH deze week aanbiedt.
